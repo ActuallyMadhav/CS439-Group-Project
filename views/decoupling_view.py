@@ -144,7 +144,7 @@ class DecouplingPanel(QtWidgets.QWidget, BaseView):
         else:
             self.note_text.set_text('\n'.join(notes))
         self._update_year(state)
-        self.canvas.draw_idle()
+        self.redraw(state)
 
     def _build_panels(self, rows, basis, notes, is_default):
         """Rebuild the small multiples (only when the countries or the basis change)."""

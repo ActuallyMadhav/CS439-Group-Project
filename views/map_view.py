@@ -94,7 +94,7 @@ class MapPanel(QtWidgets.QWidget, BaseView):
         label = f'{BASIS_LABEL[state.basis]} CO₂ (million tonnes)'
         self.colorbar.set_label(label)
         self.ax.set_title(f'{label}, {state.year}')
-        self.canvas.draw_idle()
+        self.redraw(state)
 
     # ------------------------------------------------------------ interaction
     def country_at(self, event):

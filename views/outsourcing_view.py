@@ -161,7 +161,7 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
         ids = np.flatnonzero(pickable)
         self.tooltip.set_data(np.column_stack([x_plot[ids], y_plot[ids]]),
                               np.full(len(ids), POINT_AREA), ids)
-        self.canvas.draw_idle()
+        self.redraw(state)
 
     def _draw_labels(self, chosen):
         for t in self.labels:

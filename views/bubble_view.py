@@ -209,7 +209,7 @@ class BubblePanel(QtWidgets.QWidget, BaseView):
 
         ids = np.flatnonzero(pickable)
         self.tooltip.set_data(np.column_stack([x[ids], y_plot[ids]]), areas[ids], ids)
-        self.canvas.draw_idle()
+        self.redraw(state)
 
     def _draw_trails(self, state, j, consumption):
         for t in self.labels:

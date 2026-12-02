@@ -74,7 +74,7 @@ class FuelMixPanel(QtWidgets.QWidget, BaseView):
             self.year_line.set_xdata([state.year, state.year])   # year change only
         else:
             self._build(code, state.year)
-        self.canvas.draw_idle()
+        self.redraw(state)
 
     def _build(self, code, year):
         self.shown = code
