@@ -19,6 +19,9 @@
 # Patterns reused from the team code / homework: BaseView contract and QWidget panel
 # holding self.figure + self.canvas (view B, HW2); artists rebuilt only when the set
 # of panels changes, cheap set_data updates on every year step (HW3).
+# Hover uses the team's shared tooltip (tooltip.py, Tanisha): the same blitted box,
+# red hover ring and country_text() layout as every other view, with a custom hit
+# test that snaps to the nearest year in the panel under the mouse.
 import numpy as np
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -29,6 +32,7 @@ from PyQt5 import QtWidgets
 
 from metrics import BASIS_COL, MIN_GDP_GROWTH, add_metrics
 from selection import BaseView, YEAR_MAX, YEAR_MIN
+from tooltip import HoverTooltip, country_text
 
 MAX_PANELS = 4
 DEFAULT_COUNTRIES = ('GBR', 'USA', 'DEU', 'CHN')   # shown when nothing is selected
@@ -59,6 +63,21 @@ def runs(mask):
     return list(zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1) - 1))
 
 
+def _callback_ids(canvas):
+    return {cid for per_signal in canvas.callbacks.callbacks.values() for cid in per_signal}
+
+
+def make_tooltip(fig, ax, text_fn, hit_fn):
+    """Shared HoverTooltip plus the canvas callback ids it registered.
+
+    View C rebuilds its axes whenever the selection changes, so the old tooltips must
+    be unhooked from the canvas (HoverTooltip keeps its callbacks for its lifetime).
+    """
+    before = _callback_ids(fig.canvas)
+    tip = HoverTooltip(fig, ax, text_fn, hit_fn=hit_fn)
+    return tip, _callback_ids(fig.canvas) - before
+
+
 class DecouplingPanel(QtWidgets.QWidget, BaseView):
     """Team interface: draw(df) once, update_view(state) on every change."""
 
@@ -73,10 +92,8 @@ class DecouplingPanel(QtWidgets.QWidget, BaseView):
         self.years = np.arange(YEAR_MIN, YEAR_MAX + 1)
         self.panels = []          # one dict per drawn country panel
         self._layout_key = None   # (countries, basis) the panels were built for
-        self._hover = None        # (panel index, year) currently shown in the tooltip
+        self._tooltip_cids = set()   # canvas callbacks of the current panels' tooltips
         self.ready = False
-        self.canvas.mpl_connect('motion_notify_event', self._on_motion)
-        self.canvas.mpl_connect('figure_leave_event', lambda e: self._show_tooltip(None, None))
 
     # ------------------------------------------------------------------ draw
     def draw(self, df):
@@ -148,9 +165,11 @@ class DecouplingPanel(QtWidgets.QWidget, BaseView):
 
     def _build_panels(self, rows, basis, notes, is_default):
         """Rebuild the small multiples (only when the countries or the basis change)."""
+        for cid in self._tooltip_cids:
+            self.canvas.mpl_disconnect(cid)
+        self._tooltip_cids = set()
         self.figure.clear()
         self.panels = []
-        self._hover = None
         active = BASIS_COL[basis]
         n = len(rows)
         ncols = 1 if n <= 1 else 2
@@ -212,14 +231,13 @@ class DecouplingPanel(QtWidgets.QWidget, BaseView):
             change = ax.text(0.02, 0.97, '', transform=ax.transAxes, ha='left', va='top',
                              fontsize=8.5, family='monospace', zorder=6,
                              bbox=dict(boxstyle='round,pad=0.3', fc='white', ec='none', alpha=0.85))
-            tip = ax.annotate('', xy=(0, 0), xytext=(12, 12), textcoords='offset points',
-                              fontsize=8, family='monospace', zorder=10, annotation_clip=False,
-                              bbox=dict(boxstyle='round', fc='white', ec='black', alpha=0.92),
-                              visible=False)
+            tip, cids = make_tooltip(self.figure, ax, self.tooltip_text,
+                                     hit_fn=lambda event, ax=ax, i=i: self.hit(ax, i, event))
+            self._tooltip_cids |= cids
             if k % ncols == 0:
                 ax.set_ylabel('Index (1990 = 100, log)')
             self.panels.append(dict(ax=ax, row=i, dots=dots, year_line=year_line,
-                                    change=change, tip=tip))
+                                    change=change, tooltip=tip))
 
     def _legend(self, basis):
         active = BASIS_COL[basis]
@@ -261,55 +279,27 @@ class DecouplingPanel(QtWidgets.QWidget, BaseView):
                                  f'CO₂ {fmt_pct_change(c)}  ({status})')
 
     # ----------------------------------------------------------- interaction
-    def tooltip_text(self, i, year):
+    def hit(self, ax, i, event):
+        """Shared-tooltip hit test: (key, anchor, ring) for the year under the mouse."""
+        if event.inaxes is not ax or event.xdata is None:
+            return None
+        year = int(np.clip(round(event.xdata), YEAR_MIN, YEAR_MAX))
+        y = self.idx['gdp'][i, year - YEAR_MIN]   # anchor the box on the GDP line
+        if not np.isfinite(y):
+            y = 100.0
+        return (i, year), (year, y), 60
+
+    def tooltip_text(self, key):
+        """Standard country box (tooltip.country_text) plus View C's index values."""
+        i, year = key
         j = year - YEAR_MIN
         r = self.raw
-
-        def line(label, key, raw_key, unit):
-            v = self.idx[key][i, j]
-            if not np.isfinite(v):
-                return f'{label:<13}no estimate'
-            return f'{label:<13}{v:5.0f}  ({unit.format(r[raw_key][i, j])})'
-
         flags = [b for b in ('territorial', 'consumption') if self.flags[b][i, j]]
-        return '\n'.join([
-            f'{self.names[i]} ({year})',
-            line('GDP', 'gdp', 'gdp_pc', '${:,.0f}/person'),
-            line('Territorial', 'co2', 'co2_pc', '{:.1f} t/person'),
-            line('Consumption', 'cons_co2', 'cons_co2_pc', '{:.1f} t/person'),
-            f'{"Population":<13}{r["population"][i, j] / 1e6:,.1f} million',
-            'Decoupled:   ' + (', '.join(flags) if flags else 'no'),
-        ])
-
-    def _on_motion(self, event):
-        k = next((n for n, p in enumerate(self.panels) if p['ax'] is event.inaxes), None)
-        if k is None or event.xdata is None:
-            self._show_tooltip(None, None)
-            return
-        year = int(np.clip(round(event.xdata), YEAR_MIN, YEAR_MAX))
-        self._show_tooltip(k, year)
-
-    def _show_tooltip(self, k, year):
-        if (k, year) == (self._hover or (None, None)):
-            return
-        if self._hover is not None and self._hover[0] < len(self.panels):
-            self.panels[self._hover[0]]['tip'].set_visible(False)
-        self._hover = None if k is None else (k, year)
-        if k is not None:
-            p = self.panels[k]
-            i, j = p['row'], year - YEAR_MIN
-            y = self.idx['gdp'][i, j]
-            if not np.isfinite(y):
-                y = 100.0
-            ax = p['ax']
-            px, py = ax.transData.transform((year, y))
-            right = px > ax.bbox.x0 + ax.bbox.width * 0.5
-            top = py > ax.bbox.y0 + ax.bbox.height * 0.5
-            tip = p['tip']
-            tip.xy = (year, y)
-            tip.set_text(self.tooltip_text(i, year))
-            tip.set_position((-12 if right else 12, -12 if top else 12))
-            tip.set_horizontalalignment('right' if right else 'left')
-            tip.set_verticalalignment('top' if top else 'bottom')
-            tip.set_visible(True)
-        self.canvas.draw_idle()
+        extra = [(f'{label} idx', f'{self.idx[k][i, j]:.0f}' if np.isfinite(self.idx[k][i, j])
+                  else 'no estimate')
+                 for k, label in (('gdp', 'GDP'), ('co2', 'Terr.'), ('cons_co2', 'Cons.'))]
+        extra.append(('Decoupled', ', '.join(flags) if flags else 'no'))
+        return country_text(self.names[i], year, continent=self.cont[i],
+                            terr_pc=r['co2_pc'][i, j], cons_pc=r['cons_co2_pc'][i, j],
+                            gdp_pc=r['gdp_pc'][i, j], population=r['population'][i, j],
+                            extra=extra)
