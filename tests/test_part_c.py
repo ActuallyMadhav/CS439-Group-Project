@@ -77,14 +77,22 @@ def test_view(df):
     assert v.panels[0]['ax'] is ax
     assert v.panels[0]['year_line'].get_xdata()[0] == 2015
 
-    # hover shows a tooltip for the nearest year
+    # hover shows the shared tooltip (tooltip.py) for the nearest year
     v.canvas.draw()
     px, py = ax.transData.transform((2010.2, 120))
-    v._on_motion(MouseEvent('motion_notify_event', v.canvas, px, py))
-    tip = v.panels[0]['tip']
+    v.canvas.callbacks.process('motion_notify_event',
+                               MouseEvent('motion_notify_event', v.canvas, px, py))
+    tip = v.panels[0]['tooltip'].annotation
     assert tip.get_visible()
-    assert tip.get_text().startswith('United Kingdom (2010)'), tip.get_text()
+    assert 'United Kingdom (2010)' in tip.get_text(), tip.get_text()
+    assert 'GDP idx' in tip.get_text() and 'Decoupled' in tip.get_text()
     print('view: tooltip ->', tip.get_text().splitlines()[0])
+
+    # rebuilding the panels unhooks the old tooltips (no callbacks pile up)
+    n_callbacks = sum(len(c) for c in v.canvas.callbacks.callbacks.values())
+    for sel in (['GBR', 'SWE'], ['GBR'], ['USA', 'CHN', 'IND'], ['GBR']):
+        m.set_selected(sel)
+    assert sum(len(c) for c in v.canvas.callbacks.callbacks.values()) == n_callbacks
 
     # a country with no 1990 baseline is explained, not silently dropped
     no_base = [c for c in v.iso if not v.has_base[v.row[c]]]

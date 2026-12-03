@@ -18,12 +18,17 @@ NE_TO_OWID = {'SDS': 'SSD',   # South Sudan
 # Natural Earth puts these island states in "Seven seas (open ocean)"
 SEVEN_SEAS_FIX = {'MUS': 'Africa', 'SYC': 'Africa', 'MDV': 'Asia', 'SHN': 'Africa'}
 DROP = {'ATA'}  # Antarctica: no data, wastes map space
+# Outline simplification in degrees. The map is ~0.5 degrees per pixel on screen
+# (~0.25 full screen), so 0.05 is invisible, but it cuts the 50m outlines from
+# ~95k to ~29k vertices and halves the time to draw the map on every play frame.
+SIMPLIFY_DEG = 0.05
 
 
 def load_countries(map_file):
     """GeoDataFrame with columns iso3 (OWID code), name, continent, geometry."""
     world = gpd.read_file(map_file)
     world = world[~world['ADM0_A3'].isin(DROP)].copy()
+    world['geometry'] = world.geometry.simplify(SIMPLIFY_DEG, preserve_topology=True)
     world['iso3'] = world['ADM0_A3'].replace(NE_TO_OWID)
     world['name'] = world['NAME']
     world['continent'] = world['CONTINENT']

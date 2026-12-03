@@ -20,6 +20,7 @@ import matplotlib
 import numpy as np
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
 from matplotlib.colors import LogNorm, SymLogNorm
+from matplotlib.patches import PathPatch
 from matplotlib.figure import Figure
 from PyQt5 import QtWidgets
 from shapely.geometry import Point
@@ -115,9 +116,18 @@ class MapPanel(QtWidgets.QWidget, BaseView):
         # base choropleth + hatched overlay for no-data countries
         self.collection = build_collection(self.world, edgecolor=EDGE, linewidth=0.3)
         self.ax.add_collection(self.collection)
-        self.nodata_layer = build_collection(self.world, facecolor='none', hatch='/////',
-                                             linewidth=0.2)
+        # No-data countries: the choropleth leaves them transparent (set_bad) and a
+        # grey hatched layer underneath shows through. That layer holds only the
+        # no-data countries, is rebuilt only when that set changes (a few times per
+        # play-through), and is part of the cached background while the year plays
+        # (BaseView.static_artists). Hatching all countries on every frame cost
+        # ~200 ms per animation frame.
+        self._shapes = [PathPatch(p) for p in self.collection.get_paths()]
+        self._nodata_key = None
+        self.nodata_layer = build_collection(self.world.iloc[:0], hatch='/////',
+                                             linewidth=0.2, zorder=0.5)
         self.ax.add_collection(self.nodata_layer)
+        self.static_artists = (self.nodata_layer,)
         self.ax.set_xlim(-180, 180)
         self.ax.set_ylim(-58, 85)
         self.ax.set_aspect('equal')
@@ -142,7 +152,7 @@ class MapPanel(QtWidgets.QWidget, BaseView):
             cmap = matplotlib.colormaps['inferno_r'].copy()
             norm = LogNorm(vmin=vmin, vmax=vmax, clip=True)
             floor = vmin
-        cmap.set_bad(NO_DATA_FACE)
+        cmap.set_bad((0, 0, 0, 0))   # no data: the hatched layer below shows through
         return cmap, norm, floor
 
     def _apply_scale(self):
@@ -184,19 +194,34 @@ class MapPanel(QtWidgets.QWidget, BaseView):
         in_continent = (np.ones(n, bool) if state.continent is None
                         else (self.world['continent'] == state.continent).to_numpy())
         alpha = np.where(in_continent, 1.0, FADE)
-        self.collection.set_alpha(alpha)
+        # alpha and outlines only change with the continent / selection, not the year:
+        # skip re-setting them while the year plays (each set converts 240 colours)
+        if state.continent != getattr(self, '_alpha_key', ()):
+            self._alpha_key = state.continent
+            self.collection.set_alpha(alpha)
 
-        # no-data hatching
+        # no-data hatching (only the no-data countries, see draw())
         no_data = ~np.isfinite(values)
-        hatch_rgba = np.zeros((n, 4))
-        hatch_rgba[no_data, :3] = matplotlib.colors.to_rgb(NO_DATA_HATCH)
-        hatch_rgba[no_data, 3] = alpha[no_data]
-        self.nodata_layer.set_edgecolor(hatch_rgba)
+        key = (no_data.tobytes(), state.continent)
+        if key != self._nodata_key:
+            self._nodata_key = key
+            idx = np.flatnonzero(no_data)
+            self.nodata_layer.set_paths([self._shapes[i] for i in idx])
+            face = np.zeros((len(idx), 4))
+            face[:, :3] = matplotlib.colors.to_rgb(NO_DATA_FACE)
+            face[:, 3] = alpha[idx]
+            hatch = face.copy()
+            hatch[:, :3] = matplotlib.colors.to_rgb(NO_DATA_HATCH)
+            self.nodata_layer.set_facecolor(face)
+            self.nodata_layer.set_edgecolor(hatch)
+            self._background = None   # the layer is in the cached background
 
         # selection outline
-        selected = self.world['iso3'].isin(state.selected).to_numpy()
-        self.collection.set_edgecolor(np.where(selected, 'black', EDGE))
-        self.collection.set_linewidth(np.where(selected, 1.5, 0.3))
+        if tuple(state.selected) != getattr(self, '_outline_key', None):
+            self._outline_key = tuple(state.selected)
+            selected = self.world['iso3'].isin(state.selected).to_numpy()
+            self.collection.set_edgecolor(np.where(selected, 'black', EDGE))
+            self.collection.set_linewidth(np.where(selected, 1.5, 0.3))
 
         basis = ('Consumption minus territorial' if self.metric == 'net_imports'
                  else BASIS_LABEL[state.basis])
