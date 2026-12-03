@@ -8,8 +8,16 @@
 # Driven by the shared SelectionModel:
 #   year      -> moves the points (play = stepping the year)
 #   continent -> countries outside it are faded and cannot be hovered
-#   selected  -> selected countries keep their color and get a name label,
+#   selected  -> selected countries keep their color and get a bold name label,
 #                the rest turn grey (HW2)
+#
+# Own interaction (same gestures as view B): drag a rectangle to select the countries
+# inside it, shift+drag to add them, click a point to toggle it, click empty space to
+# clear. With nothing selected, the five largest emitters (total territorial CO2
+# that year, inside the continent filter) get a small grey label, so the view is
+# readable before anyone clicks. With a selection, only the selected countries are
+# labelled (the rest are greyed out, HW2). Labels are placed by
+# tooltip.place_labels so they never overlap.
 #   basis     -> not used: this view always shows both bases, that is its point
 #
 # Built from our homework code and the team's view B:
@@ -17,22 +25,28 @@
 #   HW2  QWidget panel holding figure + canvas, grey EXCLUDED_COLOR for unselected
 #   HW3  build artists once and update them with set_offsets / set_facecolors,
 #        blit-based hover tooltip (tooltip.HoverTooltip, shared by all views)
+#   HW2  RectangleSelector brushing; a near-zero drag is a click (as in view B)
 import numpy as np
 from matplotlib import pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
+from matplotlib.widgets import RectangleSelector
 from PyQt5 import QtWidgets
 
 from selection import BaseView, CONTINENTS, YEAR_MIN, YEAR_MAX
 from tooltip import (CONTINENT_COLORS, EXCLUDED_COLOR, SELECTED_LW, UNSELECTED_LW,
-                     HoverTooltip, country_text, rgb)
+                     HoverTooltip, country_text, place_labels, rgb)
 
 LIM = (0.02, 100)          # tonnes CO2 per person, same range as view B's y axis
 CAP = LIM[1] * 0.85        # off-scale values (Kuwait 1991 oil fires) are pinned here
 TICKS = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]
 POINT_AREA = 55.0          # points^2; size carries no data here (view B shows population)
 IMPORTER_TINT = '#0072B2'
+CLICK_PX = 4               # a drag shorter than this (pixels) is a click (view B)
+N_EMITTERS = 5             # largest emitters that always get a label
+SELECTED_LABEL = dict(fontsize=9, weight='bold', zorder=4)
+EMITTER_LABEL = dict(fontsize=8, color='#333333', zorder=4)
 DIAGONAL_COLOR = '#444444'
 
 
@@ -53,6 +67,7 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
         layout.addWidget(self.canvas, stretch=1)
         self.ax = None
         self.labels = []
+        self.emitters = np.empty(0, int)   # rows labelled as largest emitters
 
     # ------------------------------------------------------------------ draw
     def draw(self, df):
@@ -110,12 +125,23 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
         diag_label = ax.text(0.80, 0.86, 'consumption = territorial', transform=ax.transAxes,
                              rotation=45, ha='center', va='center', fontsize=8,
                              color=DIAGONAL_COLOR)
+        help_text = self.figure.text(
+            0.79, 0.10, f'Nothing selected: grey\nlabels on the {N_EMITTERS} largest\nemitters\n\nHover: details\n'
+                        'Drag: select countries\nShift+drag: add\nClick point: toggle\n'
+                        'Click empty: clear', fontsize=8.5, color='#666666', va='bottom')
         # these never change with the year: part of the cached background during play
-        self.static_artists = (tint, diagonal, importers, exporters, diag_label)
+        self.static_artists = (tint, diagonal, importers, exporters, diag_label, help_text)
 
         self.year_text = ax.text(0.5, 0.5, '', transform=ax.transAxes, ha='center', va='center',
                                  fontsize=90, color='black', alpha=0.06, weight='bold', zorder=0)
-        self.note_text = self.figure.text(0.79, 0.10, '', fontsize=8.5, color='#555555', va='bottom')
+        # labels keep clear of these (not the rotated diagonal label: the box around
+        # rotated text is a big square that would cover the whole upper-right cluster)
+        self._fixed_text = (importers, exporters)
+        # per-year counts (and off-scale notes), anchored on top of the help text so the
+        # two never collide whatever the window size
+        self.note_text = ax.annotate('', xy=(0, 1), xycoords=help_text, xytext=(0, 10),
+                                     textcoords='offset points', fontsize=8.5, color='#555555',
+                                     va='bottom', annotation_clip=False)
 
         n = len(self.iso)
         self.points = ax.scatter(np.full(n, np.nan), np.full(n, np.nan), s=np.full(n, POINT_AREA),
@@ -128,6 +154,11 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
                   loc='upper left', bbox_to_anchor=(1.02, 1.0))
 
         self.tooltip = HoverTooltip(self.figure, ax, node_text=self._tooltip_text)
+        self.selector = RectangleSelector(ax, self._on_select, useblit=False, button=[1],
+                                          minspanx=0, minspany=0, spancoords='data',
+                                          interactive=False)
+        # labels are placed in pixels (tooltip.place_labels): place them again on resize
+        self.canvas.mpl_connect('resize_event', lambda e: self.update_view(self.model.state))
 
     # ---------------------------------------------------------------- update
     def update_view(self, state):
@@ -160,7 +191,7 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
 
         self._cur = dict(j=j, x=x, y=y, x_plot=x_plot, y_plot=y_plot, valid=valid,
                          capped=capped, pickable=pickable, state=state)
-        self._draw_labels(selected & valid)
+        self._draw_labels(selected)
         self._update_text(state, valid, capped)
 
         ids = np.flatnonzero(pickable)
@@ -168,18 +199,23 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
                               np.full(len(ids), POINT_AREA), ids)
         self.redraw(state)
 
-    def _draw_labels(self, chosen):
+    def _draw_labels(self, selected):
+        """Bold labels for the selection, grey labels for the largest emitters."""
         for t in self.labels:
             t.remove()
-        self.labels = []
         c = self._cur
-        chosen = np.flatnonzero(chosen)
-        chosen = chosen[np.argsort(c['y_plot'][chosen])]   # alternate above/below by height (view B)
-        for rank, i in enumerate(chosen):
-            offset = (7, 7) if rank % 2 == 0 else (7, -13)
-            self.labels.append(self.ax.annotate(
-                self.names[i], (c['x_plot'][i], c['y_plot'][i]), xytext=offset,
-                textcoords='offset points', fontsize=9, weight='bold', zorder=4))
+        total = self.T[:, c['j']] * self.P[:, c['j']]          # tonnes, territorial
+        total = np.where(np.isfinite(total), total, -1)
+        chosen = np.flatnonzero(selected & c['valid'])
+        chosen = chosen[np.argsort(-total[chosen])]
+        # emitters only while nothing is selected: greyed-out points get no label
+        others = np.flatnonzero(c['pickable'] & (total > 0) & ~selected.any())
+        self.emitters = others[np.argsort(-total[others])][:N_EMITTERS]
+        items = ([(self.names[i], (c['x_plot'][i], c['y_plot'][i]), SELECTED_LABEL)
+                  for i in chosen]
+                 + [(self.names[i], (c['x_plot'][i], c['y_plot'][i]), EMITTER_LABEL)
+                    for i in self.emitters])
+        self.labels = place_labels(self.ax, items, avoid=self._fixed_text)
 
     def _update_text(self, state, valid, capped):
         j = state.year - YEAR_MIN
@@ -194,10 +230,30 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
         for i in np.flatnonzero(capped):
             notes.append(f'\n{self.names[i]}: {self.T[i, j]:.0f} t/person\n'
                          f'territorial, off scale\n(drawn at the edge)')
-        notes.append('\nHover a point for details')
         self.note_text.set_text('\n'.join(notes))
 
     # ----------------------------------------------------------- interaction
+    def _on_select(self, eclick, erelease):
+        """Rectangle brush into the shared selection (same gestures as view B)."""
+        if abs(erelease.x - eclick.x) < CLICK_PX and abs(erelease.y - eclick.y) < CLICK_PX:
+            k = self.tooltip.hit(eclick.x, eclick.y)
+            if k is None:
+                self.model.clear_selection()
+            else:
+                self.model.toggle(self.iso[self.tooltip.node_ids[k]])
+            return
+        if None in (eclick.xdata, erelease.xdata, eclick.ydata, erelease.ydata):
+            return  # released outside the axes
+        x0, x1 = sorted([eclick.xdata, erelease.xdata])
+        y0, y1 = sorted([eclick.ydata, erelease.ydata])
+        c = self._cur
+        inside = (c['pickable'] & (c['x_plot'] >= x0) & (c['x_plot'] <= x1)
+                  & (c['y_plot'] >= y0) & (c['y_plot'] <= y1))
+        if eclick.key == 'shift':
+            self.model.add_selected(self.iso[inside])
+        else:
+            self.model.set_selected(self.iso[inside])
+
     def _tooltip_text(self, i):
         c = self._cur
         j = c['j']

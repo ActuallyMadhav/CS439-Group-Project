@@ -37,7 +37,7 @@ The view reads the shared table produced by the data pipeline (`data.py`). It ad
 
 ## Interaction and linking
 
-- **Follows the shared selection.** View C has no selection gesture of its own. Countries clicked on the map (A), or clicked or brushed in the bubble chart (B), get a panel here.
+- **Follows the shared selection.** View C has no selection gesture of its own. Countries clicked on the map (A), or clicked or brushed in the bubble chart (B) or the outsourcing scatter (D), get a panel here.
   - If more than four are selected, the four most populous are shown, with a note saying "+N more".
   - With nothing selected, the view shows example countries (UK, US, Germany, China). If a continent filter is set, it shows that continent's four largest economies instead.
 - **Basis toggle.** Switching between territorial and consumption basis swaps which CO₂ line is bold and recomputes the shading.

@@ -9,8 +9,11 @@ on every change.
   year     -> a dotted marker follows the year slider. Only the marker moves on a
               year change, so play stays smooth (the chart is rebuilt only when the
               shown country changes).
+  hover    -> the shared tooltip (tooltip.py) snaps to the year under the mouse and
+              shows the country box plus CO2 from each fuel and the low-carbon share.
 Basis and continent do not apply to this view (fuel series are territorial).
 """
+import numpy as np
 import pandas as pd
 from PyQt5 import QtWidgets
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg
@@ -18,6 +21,7 @@ from matplotlib.figure import Figure
 
 from data import WORLD
 from selection import BaseView
+from tooltip import HoverTooltip, country_text
 
 FUELS = [('coal_co2', 'Coal'), ('oil_co2', 'Oil'), ('gas_co2', 'Gas'),
          ('cement_co2', 'Cement'), ('flaring_co2', 'Flaring')]
@@ -31,6 +35,8 @@ class FuelMixPanel(QtWidgets.QWidget, BaseView):
         self.shown = None        # iso3 currently drawn
         self.choice = None       # country picked in the dropdown (local to this view)
         self.year_line = None
+        self.tooltip = None
+        self.series = None       # what is drawn, for the tooltip
         self.figure = Figure(figsize=(11, 5), constrained_layout=True)
         self.canvas = FigureCanvasQTAgg(self.figure)
         self.country_combo = QtWidgets.QComboBox()
@@ -79,6 +85,11 @@ class FuelMixPanel(QtWidgets.QWidget, BaseView):
     def _build(self, code, year):
         self.shown = code
         self.year_line = None
+        self.series = None
+        self.static_artists = ()
+        if self.tooltip is not None:
+            self.tooltip.disconnect()   # its axes are about to be cleared
+            self.tooltip = None
         subset = self.df.loc[self.df.iso3 == code].sort_values('year')
         self.figure.clear()
         ax = self.figure.add_subplot(111)
@@ -95,8 +106,9 @@ class FuelMixPanel(QtWidgets.QWidget, BaseView):
         ax.set_xlim(years.min(), years.max())
         self.year_line = ax.axvline(year, color='black', linestyle=':', linewidth=1)
         ax2 = ax.twinx()
+        share = np.full(len(years), np.nan)
         if 'low_carbon_share_elec' in subset:
-            share = pd.to_numeric(subset.low_carbon_share_elec, errors='coerce')
+            share = pd.to_numeric(subset.low_carbon_share_elec, errors='coerce').to_numpy(float)
             ax2.plot(years, share, color='black', linewidth=2.5, label='Low-carbon electricity share')
         ax2.set_ylabel('Low-carbon electricity share (%)')
         ax2.set_ylim(0, 100)
@@ -104,3 +116,42 @@ class FuelMixPanel(QtWidgets.QWidget, BaseView):
         h1, l1 = ax.get_legend_handles_labels()
         h2, l2 = ax2.get_legend_handles_labels()
         ax.legend(h1 + h2, l1 + l2, loc='upper left', fontsize=8, ncol=2)
+
+        def column(name):
+            return (pd.to_numeric(subset[name], errors='coerce').to_numpy(float)
+                    if name in subset else np.full(len(years), np.nan))
+        self.series = dict(
+            name=subset.country.iloc[0], continent=subset['continent'].iloc[0]
+            if 'continent' in subset and isinstance(subset['continent'].iloc[0], str) else None,
+            years=years, fuels=[(label, v) for (_, label), v in zip(cols, values)], share=share,
+            terr_pc=column('co2_pc'), cons_pc=column('cons_co2_pc'),
+            gdp_pc=column('gdp_pc'), population=column('population'))
+        # ax2 is on top, so it receives the mouse events
+        self.tooltip = HoverTooltip(self.figure, ax2, self._tip_text, hit_fn=self._tip_hit)
+        # only the year marker moves while the year plays: everything else is part
+        # of the cached background (BaseView.static_artists)
+        self.static_artists = [a for axes in (ax, ax2) for a in axes.get_children()
+                               if a is not self.year_line]
+
+    # ---- shared tooltip (tooltip.py) ----------------------------------------------
+    def _tip_hit(self, event):
+        """HoverTooltip custom mode: snap to the year under the mouse."""
+        s = self.series
+        if s is None or event.xdata is None:
+            return None
+        k = int(np.argmin(np.abs(s['years'] - event.xdata)))
+        share = s['share'][k]
+        if np.isfinite(share):
+            return k, (s['years'][k], share), 60     # ring on the low-carbon line
+        return k, (s['years'][k], 50), None
+
+    def _tip_text(self, k):
+        s = self.series
+        fuels = [(label, f'{v[k]:,.1f} Mt') for label, v in s['fuels']]
+        total = sum(v[k] for _, v in s['fuels'])
+        share = s['share'][k]
+        extra = fuels + [('Fuel total', f'{total:,.1f} Mt'),
+                         ('Low-carbon', f'{share:.0f}% of electricity' if np.isfinite(share)
+                          else 'no data')]
+        return country_text(s['name'], int(s['years'][k]), s['continent'], s['terr_pc'][k],
+                            s['cons_pc'][k], s['gdp_pc'][k], s['population'][k], extra)

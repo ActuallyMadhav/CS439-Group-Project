@@ -30,7 +30,7 @@ from PyQt5 import QtWidgets
 
 from selection import BaseView, CONTINENTS, YEAR_MIN, YEAR_MAX
 from tooltip import (CONTINENT_COLORS, EXCLUDED_COLOR, SELECTED_LW, UNSELECTED_LW,
-                     HoverTooltip, country_text, rgb as _rgb)
+                     HoverTooltip, country_text, place_labels, rgb as _rgb)
 
 # Continent colors, grey for excluded points and the hover tooltip are the team's
 # shared style (tooltip.py), so every view highlights the same way.
@@ -171,6 +171,8 @@ class BubblePanel(QtWidgets.QWidget, BaseView):
         self.selector = RectangleSelector(ax, self._on_select, useblit=False, button=[1],
                                           minspanx=0, minspany=0, spancoords='data',
                                           interactive=False)
+        # labels are placed in pixels (tooltip.place_labels): place them again on resize
+        self.canvas.mpl_connect('resize_event', lambda e: self.update_view(self.model.state))
 
     # ---------------------------------------------------------------- update
     def update_view(self, state):
@@ -217,20 +219,18 @@ class BubblePanel(QtWidgets.QWidget, BaseView):
         self.labels = []
         Y = self.YC if consumption else self.YT
         chosen = np.flatnonzero(np.isin(self.iso, list(state.selected)))
-        # alternate labels above/below in order of height so neighbours don't collide
-        chosen = chosen[np.argsort(np.nan_to_num(self._cur['y_plot'][chosen], nan=0.0))]
-        paths, colors = [], []
-        for rank, i in enumerate(chosen):
+        paths, colors, items = [], [], []
+        for i in chosen:
             pts = np.column_stack([self.X[i, :j + 1], np.minimum(Y[i, :j + 1], Y_CAP)])
             pts = pts[np.isfinite(pts).all(axis=1)]
             if len(pts) > 1:
                 paths.append(pts)
                 colors.append(CONTINENT_COLORS[self.cont[i]])
             if self._cur['valid'][i]:
-                offset = (7, 7) if rank % 2 == 0 else (7, -13)
-                self.labels.append(self.ax.annotate(
-                    self.names[i], (self._cur['x'][i], self._cur['y_plot'][i]), xytext=offset,
-                    textcoords='offset points', fontsize=9, weight='bold', zorder=4))
+                items.append((self.names[i], (self._cur['x'][i], self._cur['y_plot'][i]),
+                              dict(fontsize=9, weight='bold', zorder=4)))
+        # shared placement (tooltip.place_labels): neighbours never overlap
+        self.labels += place_labels(self.ax, items)
         self.trails.set_segments(paths)
         self.trails.set_color(colors)
         for i in np.flatnonzero(self._cur['capped']):
