@@ -86,7 +86,7 @@ python scripts/findings_c.py -i $D/owid-co2-data.csv -m $D/ne_50m_admin_0_countr
   - population;
   - the decoupling status.
 
-  This is a local tooltip for now. It should be swapped for Tanisha's shared tooltip component once that lands.
+  It uses the team's shared tooltip (`tooltip.py`, Tanisha), so it looks and behaves like the tooltips in the other views.
 - **Colours.** Okabe-Ito colours, the same colour-blind-safe family as View B.
 
 ![View C, consumption basis, 2008](c_consumption_2008.png)
@@ -110,5 +110,5 @@ The full write-up is in [`findings.md`](findings.md). The headline results for 1
 ## Still to do, outside this branch
 - **Main window.** Done: `main.py` shows `DecouplingPanel` next to the other four views.
 - **Data pipeline.** Done: everything now loads Saanvi's `data.py` (`data_minimal.py` was removed). `scripts/findings_c.py` leaves out the World row; its Q1/Q3 numbers are unchanged.
-- **Tooltip.** Replace the local tooltip with the shared one from Tanisha.
-- **Report.** Write the section on View C, using the design notes and screenshots above.
+- **Tooltip.** Done: View C uses the shared `HoverTooltip` and `country_text` from `tooltip.py`.
+- **Report.** Done: [`report_section_c.md`](report_section_c.md) is the View C section for the final report.

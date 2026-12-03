@@ -97,16 +97,21 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
 
         # the diagonal and the two regions it separates (proposal, sketch 2)
         line = np.array(LIM)
-        ax.fill_between(line, line, LIM[1], color=IMPORTER_TINT, alpha=0.06, zorder=0, linewidth=0)
-        ax.plot(line, line, linestyle='--', color=DIAGONAL_COLOR, linewidth=1.2, zorder=1)
-        ax.text(0.03, 0.97, 'Net importers of emissions\nconsume more CO₂ than they emit',
-                transform=ax.transAxes, ha='left', va='top', fontsize=9.5, color=IMPORTER_TINT,
-                weight='bold')
-        ax.text(0.97, 0.03, 'Net exporters of emissions\npart of their CO₂ serves others',
-                transform=ax.transAxes, ha='right', va='bottom', fontsize=9.5, color='#8a4a00',
-                weight='bold')
-        ax.text(0.80, 0.86, 'consumption = territorial', transform=ax.transAxes, rotation=45,
-                ha='center', va='center', fontsize=8, color=DIAGONAL_COLOR)
+        tint = ax.fill_between(line, line, LIM[1], color=IMPORTER_TINT, alpha=0.06, zorder=0,
+                               linewidth=0)
+        diagonal, = ax.plot(line, line, linestyle='--', color=DIAGONAL_COLOR, linewidth=1.2,
+                            zorder=1)
+        importers = ax.text(0.03, 0.97, 'Net importers of emissions\nconsume more CO₂ than they emit',
+                            transform=ax.transAxes, ha='left', va='top', fontsize=9.5,
+                            color=IMPORTER_TINT, weight='bold')
+        exporters = ax.text(0.97, 0.03, 'Net exporters of emissions\npart of their CO₂ serves others',
+                            transform=ax.transAxes, ha='right', va='bottom', fontsize=9.5,
+                            color='#8a4a00', weight='bold')
+        diag_label = ax.text(0.80, 0.86, 'consumption = territorial', transform=ax.transAxes,
+                             rotation=45, ha='center', va='center', fontsize=8,
+                             color=DIAGONAL_COLOR)
+        # these never change with the year: part of the cached background during play
+        self.static_artists = (tint, diagonal, importers, exporters, diag_label)
 
         self.year_text = ax.text(0.5, 0.5, '', transform=ax.transAxes, ha='center', va='center',
                                  fontsize=90, color='black', alpha=0.06, weight='bold', zorder=0)

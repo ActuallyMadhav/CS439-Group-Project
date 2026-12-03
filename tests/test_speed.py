@@ -27,6 +27,7 @@ from selection import SelectionModel, YEAR_MAX, YEAR_MIN
 BUDGET_MS = 250        # main_b.FRAME_MS: 4 years per second
 MAX_FAST_DIFF = 0.10   # during play: layer order of faint artists may differ
 SETTLE_WAIT_S = 0.8    # longer than BaseView.SETTLE_MS
+SETTLE_MAX_S = 5.0     # give up waiting for settle timers after this
 
 CASES = [dict(selected=[], basis='territorial', continent=None),
          dict(selected=['GBR', 'SWE', 'USA', 'CHN', 'IND'], basis='consumption', continent=None),
@@ -71,10 +72,17 @@ def main(co2_file, map_file):
         app.processEvents()
         fast = {key: pixels(p.canvas) for key, p in panels.items()}
         # wait for the settle redraw, then the picture on screen must be exact
+        # (the five settle redraws run one after another, so on a slow machine the
+        # last one can land after SETTLE_WAIT_S: also wait until every timer fired)
         t0 = time.perf_counter()
-        while time.perf_counter() - t0 < SETTLE_WAIT_S:
+        while (time.perf_counter() - t0 < SETTLE_WAIT_S
+               or (time.perf_counter() - t0 < SETTLE_MAX_S and any(
+                   getattr(p, '_settle_timer', None) is not None and p._settle_timer.isActive()
+                   for p in panels.values()))):
             app.processEvents()
             time.sleep(0.01)
+        for _ in range(3):
+            app.processEvents()   # the draw_idle each timer queued
         for key, panel in panels.items():
             settled = pixels(panel.canvas)
             panel.canvas.draw()

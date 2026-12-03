@@ -137,10 +137,16 @@ class BaseView:
             moving.append(a)
         return sorted(moving, key=lambda a: a.get_zorder())
 
+    # Artists a view lists here are drawn into the cached background instead of on
+    # every frame. The view must set self._background = None whenever they change.
+    static_artists = ()
+
     def _moving(self):
         fig = self.figure
-        per_axes = [(ax, self._moving_artists(ax)) for ax in fig.axes if ax.get_visible()]
-        fig_texts = [t for t in fig.texts if t.get_visible()]
+        static = {id(a) for a in self.static_artists}
+        per_axes = [(ax, [a for a in self._moving_artists(ax) if id(a) not in static])
+                    for ax in fig.axes if ax.get_visible()]
+        fig_texts = [t for t in fig.texts if t.get_visible() and id(t) not in static]
         return per_axes, fig_texts
 
     def _capture_background(self):
