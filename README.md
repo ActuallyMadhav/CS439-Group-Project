@@ -71,6 +71,19 @@ On Windows, also set `PYTHONIOENCODING=utf-8` so the tests can print `CO₂` and
 Take report screenshots without `offscreen`: Qt's offscreen platform does not draw
 widget text.
 
+## Findings and report sections
+
+Each findings script regenerates its tables, figures and `findings.md` from the shared table:
+
+```bash
+python scripts/findings_c.py -i $D/owid-co2-data.csv -m $D/ne_50m_admin_0_countries.geojson -o docs/view_c   # Q1, Q3
+python scripts/findings_d.py -i $D/owid-co2-data.csv -m $D/ne_50m_admin_0_countries.geojson -o docs/view_d   # Q2
+```
+
+Report sections: [`docs/view_c/report_section_c.md`](docs/view_c/report_section_c.md),
+[`docs/view_d/report_section_d.md`](docs/view_d/report_section_d.md). Team test scenarios:
+[`docs/use_scenarios.md`](docs/use_scenarios.md).
+
 ## Data notes
 
 - Current OWID release: 223 countries + World, 1990–2022 (GDP ends in 2022 and
