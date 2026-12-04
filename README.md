@@ -80,7 +80,8 @@ python scripts/findings_c.py -i $D/owid-co2-data.csv -m $D/ne_50m_admin_0_countr
 python scripts/findings_d.py -i $D/owid-co2-data.csv -m $D/ne_50m_admin_0_countries.geojson -o docs/view_d   # Q2
 ```
 
-Report sections: [`docs/view_c/report_section_c.md`](docs/view_c/report_section_c.md),
+Final report: [`docs/report.md`](docs/report.md). Report sections:
+[`docs/view_c/report_section_c.md`](docs/view_c/report_section_c.md),
 [`docs/view_d/report_section_d.md`](docs/view_d/report_section_d.md). Team test scenarios:
 [`docs/use_scenarios.md`](docs/use_scenarios.md).
 

@@ -233,6 +233,8 @@ docs/*
 !docs/view_c/
 !docs/view_d/
 !docs/use_scenarios.md
+!docs/report.md
+!docs/all_views.png
 
 # IDE settings (PyCharm)
 .idea/
