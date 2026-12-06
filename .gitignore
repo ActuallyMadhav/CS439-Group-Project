@@ -241,3 +241,6 @@ docs/*
 
 # ds store
 *.DS_Store
+
+# generated demo video (scripts/make_demo_video.py)
+demo_video/
