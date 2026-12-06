@@ -157,6 +157,12 @@ class MapPanel(QtWidgets.QWidget, BaseView):
 
     def _apply_scale(self):
         cmap, norm, _ = self.scales[self.metric]
+        # the previous colorbar still listens to the collection; unhook it before the
+        # cmap/norm change, or it tries to redraw into its cleared axes and raises
+        cid = getattr(self.collection, 'colorbar_cid', None)
+        if cid is not None:
+            self.collection.callbacks.disconnect(cid)
+            self.collection.colorbar_cid = None
         self.collection.set_cmap(cmap)
         self.collection.set_norm(norm)
         self.cax.cla()
@@ -236,7 +242,16 @@ class MapPanel(QtWidgets.QWidget, BaseView):
         if self.collection is None or event.inaxes is not self.ax:
             return []
         hit, info = self.collection.contains(event)
-        return [int(i) for i in info['ind'][::-1]] if hit else []
+        if not hit:
+            return []
+        rows = [int(i) for i in info['ind'][::-1]]
+        # contains() allows a few pixels of tolerance, so on a small map a click on
+        # England also "hits" the Netherlands. Countries whose shape really holds the
+        # point come first; the tolerance still helps with tiny islands and coastlines.
+        paths = self.collection.get_paths()
+        point = (event.xdata, event.ydata)
+        inside = [i for i in rows if paths[i].contains_point(point)]
+        return inside + [i for i in rows if i not in inside]
 
     def country_at(self, event):
         """Row in self.world of the selectable country under the mouse, or None."""

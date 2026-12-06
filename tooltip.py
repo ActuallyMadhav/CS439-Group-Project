@@ -184,3 +184,26 @@ class HoverTooltip:   # HW3
             self.annotation.set_verticalalignment('top' if top else 'bottom')
             self.annotation.set_visible(True)
         self._blit()
+
+
+# ---- views that rebuild their axes -----------------------------------------------------
+def _callback_ids(canvas):
+    return {cid for per_signal in canvas.callbacks.callbacks.values() for cid in per_signal}
+
+
+def make_tooltip(fig, ax, text_fn, hit_fn=None):
+    """HoverTooltip plus the canvas callback ids it registered.
+
+    A HoverTooltip stays connected to its canvas for its whole life. Views that
+    rebuild their axes (C on a new selection, E on a new country) call
+    disconnect_tooltip(canvas, cids) before clearing the figure, so old tooltips
+    do not pile up.
+    """
+    before = _callback_ids(fig.canvas)
+    tip = HoverTooltip(fig, ax, text_fn, hit_fn=hit_fn)
+    return tip, _callback_ids(fig.canvas) - before
+
+
+def disconnect_tooltip(canvas, cids):
+    for cid in cids:
+        canvas.mpl_disconnect(cid)

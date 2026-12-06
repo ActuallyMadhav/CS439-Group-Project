@@ -9,7 +9,11 @@
 #   year      -> moves the points (play = stepping the year)
 #   continent -> countries outside it are faded and cannot be hovered
 #   selected  -> selected countries keep their color and get a name label,
-#                the rest turn grey (HW2)
+#                the rest turn grey (HW2). Brushing here sets the selection:
+#                drag = select, shift+drag = add, click point = toggle,
+#                click empty space = clear (same gestures as view B)
+#   largest emitters -> with nothing selected, the N_LARGEST biggest total emitters
+#                of the year get a small grey label, so the plot reads on its own
 #   basis     -> not used: this view always shows both bases, that is its point
 #
 # Built from our homework code and the team's view B:
@@ -22,6 +26,7 @@ from matplotlib import pyplot as plt
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
+from matplotlib.widgets import RectangleSelector
 from PyQt5 import QtWidgets
 
 from selection import BaseView, CONTINENTS, YEAR_MIN, YEAR_MAX
@@ -34,6 +39,8 @@ TICKS = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]
 POINT_AREA = 55.0          # points^2; size carries no data here (view B shows population)
 IMPORTER_TINT = '#0072B2'
 DIAGONAL_COLOR = '#444444'
+N_LARGEST = 5              # total emitters labelled in grey every year
+CLICK_PX = 3               # a drag shorter than this is a click (view B)
 
 
 def fmt_tonnes(v, _pos=None):
@@ -73,6 +80,7 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
         self.cont = meta['continent'].to_numpy()
         self.T, self.C = grid('co2_pc'), grid('cons_co2_pc')
         self.G, self.P = grid('gdp_pc'), grid('population')
+        self.TOT = grid('co2')                               # total Mt, for largest emitters
         self.colors = np.array([[*rgb(CONTINENT_COLORS[c]), 1.0] for c in self.cont])
 
         self._build_plot()
@@ -128,6 +136,9 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
                   loc='upper left', bbox_to_anchor=(1.02, 1.0))
 
         self.tooltip = HoverTooltip(self.figure, ax, node_text=self._tooltip_text)
+        self.selector = RectangleSelector(ax, self._on_select, useblit=False, button=[1],
+                                          minspanx=0, minspany=0, spancoords='data',
+                                          interactive=False)
 
     # ---------------------------------------------------------------- update
     def update_view(self, state):
@@ -160,7 +171,9 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
 
         self._cur = dict(j=j, x=x, y=y, x_plot=x_plot, y_plot=y_plot, valid=valid,
                          capped=capped, pickable=pickable, state=state)
-        self._draw_labels(selected & valid)
+        # largest emitters are labelled only while nothing is selected (no clutter)
+        largest = self._largest(j, pickable) if not selected.any() else ()
+        self._draw_labels(selected & valid, largest)
         self._update_text(state, valid, capped)
 
         ids = np.flatnonzero(pickable)
@@ -168,11 +181,21 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
                               np.full(len(ids), POINT_AREA), ids)
         self.redraw(state)
 
-    def _draw_labels(self, chosen):
+    def _largest(self, j, candidates):
+        """The N_LARGEST total emitters of year j among candidates (row indices)."""
+        total = np.where(candidates, np.nan_to_num(self.TOT[:, j], nan=-1.0), -1.0)
+        top = np.argsort(-total)[:N_LARGEST]
+        return top[total[top] > 0]
+
+    def _draw_labels(self, chosen, largest=()):
         for t in self.labels:
             t.remove()
         self.labels = []
         c = self._cur
+        for i in largest:   # small grey labels: readable without any selection
+            self.labels.append(self.ax.annotate(
+                self.names[i], (c['x_plot'][i], c['y_plot'][i]), xytext=(5, -10),
+                textcoords='offset points', fontsize=7.5, color='#666666', zorder=3))
         chosen = np.flatnonzero(chosen)
         chosen = chosen[np.argsort(c['y_plot'][chosen])]   # alternate above/below by height (view B)
         for rank, i in enumerate(chosen):
@@ -194,7 +217,10 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
         for i in np.flatnonzero(capped):
             notes.append(f'\n{self.names[i]}: {self.T[i, j]:.0f} t/person\n'
                          f'territorial, off scale\n(drawn at the edge)')
-        notes.append('\nHover a point for details')
+        if not state.selected:
+            notes.append(f'\nGrey labels: {N_LARGEST} largest\ntotal emitters')
+        notes.append('\nHover: details\nDrag: select countries\nShift+drag: add\n'
+                     'Click point: toggle\nClick empty: clear')
         self.note_text.set_text('\n'.join(notes))
 
     # ----------------------------------------------------------- interaction
@@ -209,3 +235,24 @@ class OutsourcingPanel(QtWidgets.QWidget, BaseView):
             extra.append(('Off scale', 'drawn at the edge'))
         return country_text(self.names[i], c['state'].year, self.cont[i], t, k,
                             self.G[i, j], self.P[i, j], extra)
+
+    def _on_select(self, eclick, erelease):
+        """Rectangle brush into the shared selection (same gestures as view B, HW2)."""
+        if abs(erelease.x - eclick.x) < CLICK_PX and abs(erelease.y - eclick.y) < CLICK_PX:
+            k = self.tooltip.hit(eclick.x, eclick.y)
+            if k is None:
+                self.model.clear_selection()
+            else:
+                self.model.toggle(self.iso[self.tooltip.node_ids[k]])
+            return
+        if None in (eclick.xdata, erelease.xdata, eclick.ydata, erelease.ydata):
+            return  # released outside the axes
+        x0, x1 = sorted([eclick.xdata, erelease.xdata])
+        y0, y1 = sorted([eclick.ydata, erelease.ydata])
+        c = self._cur
+        inside = (c['pickable'] & (c['x_plot'] >= x0) & (c['x_plot'] <= x1)
+                  & (c['y_plot'] >= y0) & (c['y_plot'] <= y1))
+        if eclick.key == 'shift':
+            self.model.add_selected(self.iso[inside])
+        else:
+            self.model.set_selected(self.iso[inside])

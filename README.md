@@ -51,7 +51,8 @@ python main_d.py -i $D/owid-co2-data.csv -m $D/ne_50m_admin_0_countries.geojson 
 How the linking works: every view implements `draw(df)` (once) and
 `update_view(state)` (on every change) and listens to one `SelectionModel`. The
 control bar sets year, basis and continent. Clicking countries on the map (A) or
-clicking/brushing bubbles (B) sets the selection, and every view redraws from it.
+clicking/brushing points in the bubble chart (B) or the outsourcing scatter (D) sets
+the selection, and every view redraws from it.
 
 ## Tests
 
@@ -65,7 +66,23 @@ python tests/test_metrics.py $D/owid-co2-data.csv $D/ne_50m_admin_0_countries.ge
 python tests/test_part_c.py $D/owid-co2-data.csv $D/ne_50m_admin_0_countries.geojson
 python tests/test_part_d.py $D/owid-co2-data.csv $D/ne_50m_admin_0_countries.geojson
 python tests/test_part_e.py $D/owid-co2-data.csv $D/ne_50m_admin_0_countries.geojson
+python tests/test_speed.py $D/owid-co2-data.csv $D/ne_50m_admin_0_countries.geojson
+# the three use scenarios on the full five-view window (docs/testing/use_scenarios.md)
+python tests/test_scenarios.py $D/owid-co2-data.csv $D/ne_50m_admin_0_countries.geojson $D/owid-energy-data.csv
 ```
+
+## Findings and report
+
+```bash
+python scripts/findings_c.py -i $D/owid-co2-data.csv -m $D/ne_50m_admin_0_countries.geojson -o docs/view_c   # Q1, Q3
+python scripts/findings_d.py -i $D/owid-co2-data.csv -m $D/ne_50m_admin_0_countries.geojson -o docs/view_d   # Q2
+python scripts/findings_e.py -i $D/owid-co2-data.csv -m $D/ne_50m_admin_0_countries.geojson \
+    -e $D/owid-energy-data.csv -o docs/view_e                                                                # Q4, Q5
+```
+
+- Final report: [`docs/report/final_report.md`](docs/report/final_report.md) (figures in `docs/report/figures/`)
+- Findings: `docs/view_c/findings.md` (Q1, Q3), `docs/view_d/findings.md` (Q2), `docs/view_e/findings.md` (Q4, Q5)
+- Testing session: [`docs/testing/use_scenarios.md`](docs/testing/use_scenarios.md)
 
 On Windows, also set `PYTHONIOENCODING=utf-8` so the tests can print `CO₂` and `→`.
 Take report screenshots without `offscreen`: Qt's offscreen platform does not draw

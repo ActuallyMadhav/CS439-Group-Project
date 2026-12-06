@@ -32,7 +32,7 @@ from PyQt5 import QtWidgets
 
 from metrics import BASIS_COL, MIN_GDP_GROWTH, add_metrics
 from selection import BaseView, YEAR_MAX, YEAR_MIN
-from tooltip import HoverTooltip, country_text
+from tooltip import country_text, disconnect_tooltip, make_tooltip
 
 MAX_PANELS = 4
 DEFAULT_COUNTRIES = ('GBR', 'USA', 'DEU', 'CHN')   # shown when nothing is selected
@@ -61,21 +61,6 @@ def runs(mask):
     mask = np.asarray(mask, bool)
     edges = np.diff(np.concatenate([[0], mask.astype(int), [0]]))
     return list(zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1) - 1))
-
-
-def _callback_ids(canvas):
-    return {cid for per_signal in canvas.callbacks.callbacks.values() for cid in per_signal}
-
-
-def make_tooltip(fig, ax, text_fn, hit_fn):
-    """Shared HoverTooltip plus the canvas callback ids it registered.
-
-    View C rebuilds its axes whenever the selection changes, so the old tooltips must
-    be unhooked from the canvas (HoverTooltip keeps its callbacks for its lifetime).
-    """
-    before = _callback_ids(fig.canvas)
-    tip = HoverTooltip(fig, ax, text_fn, hit_fn=hit_fn)
-    return tip, _callback_ids(fig.canvas) - before
 
 
 class DecouplingPanel(QtWidgets.QWidget, BaseView):
@@ -165,8 +150,7 @@ class DecouplingPanel(QtWidgets.QWidget, BaseView):
 
     def _build_panels(self, rows, basis, notes, is_default):
         """Rebuild the small multiples (only when the countries or the basis change)."""
-        for cid in self._tooltip_cids:
-            self.canvas.mpl_disconnect(cid)
+        disconnect_tooltip(self.canvas, self._tooltip_cids)
         self._tooltip_cids = set()
         self.figure.clear()
         self.panels = []

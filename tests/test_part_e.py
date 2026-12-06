@@ -10,6 +10,7 @@ import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
+from matplotlib.backend_bases import MouseEvent
 from PyQt5.QtWidgets import QApplication
 
 from data import WORLD, load_table
@@ -49,6 +50,24 @@ def test_view(df):
     # Deselecting the chosen country falls back to the remaining one.
     m.set_selected(["GBR"])
     assert v.shown == "GBR"
+
+    # Hover: the shared tooltip lists the fuels and the low-carbon share for that year.
+    v.resize(1100, 500)
+    v.canvas.resize(1100, 500)
+    v.canvas.draw()
+    ax2 = v.figure.axes[1]
+    px, py = ax2.transData.transform((2015.3, 50))
+    v.canvas.callbacks.process("motion_notify_event", MouseEvent("motion_notify_event", v.canvas, px, py))
+    text = v.tooltip.annotation.get_text()
+    assert v.tooltip.annotation.get_visible()
+    assert "United Kingdom (2015)" in text and "Coal" in text and "Low-carbon" in text, text
+    print("view: tooltip ->", text.splitlines()[0])
+
+    # Switching country rebuilds the chart without piling up tooltip callbacks.
+    n_callbacks = sum(len(c) for c in v.canvas.callbacks.callbacks.values())
+    for sel in (["SWE"], ["GBR"], [], ["GBR"]):
+        m.set_selected(sel)
+    assert sum(len(c) for c in v.canvas.callbacks.callbacks.values()) == n_callbacks
 
     t0 = time.perf_counter()
     for year in range(YEAR_MIN, YEAR_MAX + 1):

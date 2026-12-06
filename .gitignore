@@ -227,9 +227,14 @@ __marimo__/
 data/
 
 # local course material: proposal, professor's note, homeworks.
-# docs/view_c/ holds View C's findings and screenshots, so it stays tracked.
+# The project's own write-ups stay tracked: findings per view, the testing session
+# and the final report.
 docs/*
 !docs/view_c/
+!docs/view_d/
+!docs/view_e/
+!docs/testing/
+!docs/report/
 
 # IDE settings (PyCharm)
 .idea/

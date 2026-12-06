@@ -86,6 +86,35 @@ def test_view(df):
     v.tooltip._on_motion(_event(v, 0.03, 60))
     assert not v.tooltip.annotation.get_visible()
 
+    # Largest emitters get a grey label even with nothing selected.
+    m.clear_selection()
+    names = [t.get_text() for t in v.labels]
+    assert "China" in names and "United States" in names, names
+
+    # Brushing into the shared selection (same gestures as view B).
+    def drag(x0, y0, x1, y1, key=None):
+        press = _event(v, x0, y0, "button_press_event")
+        press.key = key
+        v._on_select(press, _event(v, x1, y1, "button_release_event"))
+
+    drag(5, 10, 40, 60)                                   # rich, high-consumption corner
+    picked = set(m.state.selected)
+    c = v._cur
+    for code in picked:
+        i = _row(v, code)
+        assert 5 <= c["x_plot"][i] <= 40 and 10 <= c["y_plot"][i] <= 60
+    assert {"USA", "AUS"} <= picked, picked
+    print(f"view: brush picked {len(picked)} countries")
+    drag(0.03, 0.03, 0.5, 0.5, key="shift")               # shift adds
+    assert picked < m.state.selected
+    i = _row(v, "GBR")                                     # click a point toggles it
+    v._on_select(_event(v, c["x_plot"][i], c["y_plot"][i], "button_press_event"),
+                 _event(v, c["x_plot"][i], c["y_plot"][i], "button_release_event"))
+    assert "GBR" in m.state.selected
+    v._on_select(_event(v, 0.03, 60, "button_press_event"),   # click empty space clears
+                 _event(v, 0.03, 60, "button_release_event"))
+    assert m.state.selected == frozenset()
+
     # Off-scale value: Kuwait 1991 is pinned to the edge, not dropped.
     m.set_year(1991)
     k = _row(v, "KWT")
