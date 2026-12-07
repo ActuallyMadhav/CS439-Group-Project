@@ -1,4 +1,4 @@
-# Did Rich Countries Really Cut Their Emissions?
+w# Did Rich Countries Really Cut Their Emissions?
 
 CS 43900 (Fall 2026) final project by Madhav Anantharam, Shloka Kandukuri, Shivam Rastogi,
 Tanisha Phadke and Saanvi Khemka.
@@ -99,6 +99,7 @@ tests/                  tests for each view, the shared parts, speed, and three 
 docs/report/            final report and its figures
 docs/view_c|d|e/        findings for Q1–Q5, with the tables and figures behind them
 docs/testing/           the use-scenario testing session
+docs/presentation/      the presentation script: who says what on each slide
 ```
 
 **How the views are linked.** Every view has two methods:
