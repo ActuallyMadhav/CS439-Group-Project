@@ -9,7 +9,17 @@ importing goods that are made elsewhere. **Consumption-based** CO₂ adds the em
 imports and subtracts the emissions in exports. This app puts the two measures side by side
 for every country from 1990 to 2022, in five linked views.
 
-![The full application: control bar, world map, bubble chart, decoupling chart, outsourcing scatter and fuel-mix chart](docs/report/figures/all_views.png)
+[![The full application: control bar, world map, bubble chart, decoupling chart, outsourcing scatter and fuel-mix chart. Click to watch the demo video.](docs/report/figures/all_views.png)](https://drive.google.com/file/d/1v53W74fE6i6ztLhxW1InWsq_Rd5aJbF2/view?usp=sharing)
+
+## Demo video
+
+▶ **[Watch the demo video on Google Drive](https://drive.google.com/file/d/1v53W74fE6i6ztLhxW1InWsq_Rd5aJbF2/view?usp=sharing)**
+
+It walks through the three use scenarios in the real app:
+
+1. Is the UK's cut real? Select the UK and switch between the territorial and consumption measures.
+2. Who imports emissions? Brush the rich countries in the bubble chart and see them in the outsourcing view and on the map.
+3. How was a cut achieved? Press Play and watch coal fall in the UK's fuel mix.
 
 ## Questions and answers
 
