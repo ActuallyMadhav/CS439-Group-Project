@@ -292,7 +292,6 @@ The country most often cited for flat emissions only looks that way because its 
 | Tanisha Phadke | D · Outsourced emissions | Shared tooltip and highlight style | Q2 |
 | Saanvi Khemka | E · Fuel and electricity mix | Data pipeline (`data.py`) | Q4, Q5 |
 
-[Team: add who did what in the Week 1 data cleaning and the presentation.]
 
 ## 13. How to run
 
