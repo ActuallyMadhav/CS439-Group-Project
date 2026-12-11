@@ -96,10 +96,9 @@ tooltip.py              the shared hover tooltip and highlight style
 views/                  the five views
 scripts/                data download/build, and the scripts that compute each finding
 tests/                  tests for each view, the shared parts, speed, and three use scenarios
-docs/report/            final report and its figures
+docs/report/            final report (Markdown, Word, PDF) and its figures
 docs/view_c|d|e/        findings for Q1–Q5, with the tables and figures behind them
 docs/testing/           the use-scenario testing session
-docs/presentation/      the presentation script: who says what on each slide
 ```
 
 **How the views are linked.** Every view has two methods:

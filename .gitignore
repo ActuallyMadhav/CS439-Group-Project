@@ -235,7 +235,6 @@ docs/*
 !docs/view_e/
 !docs/testing/
 !docs/report/
-!docs/presentation/
 
 # IDE settings (PyCharm)
 .idea/
